@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Find Mayo -> Find the Apple</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: Arial, Helvetica, sans-serif;
+    user-select: none;
+  }
+
+  #game {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  #bg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    position: relative;
+    z-index: 1;
+  }
+
+  #hud {
+    position: fixed;
+    top: 14px;
+    left: 18px;
+    z-index: 30;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.82);
+    padding: 8px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    font-size: 16px;
+    pointer-events: none;
+  }
+
+  #timerBox {
+    position: fixed;
+    top: 14px;
+    right: 18px;
+    z-index: 30;
+    color: #ff2a2a;
+    background: rgba(0, 0, 0, 0.85);
+    padding: 8px 14px;
+    border: 1px solid rgba(255, 42, 42, 0.5);
+    font-size: 20px;
+    font-weight: bold;
+    display: none;
+    pointer-events: none;
+  }
+
+  #message {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    color: #ff2a2a;
+    background: rgba(0, 0, 0, 0.88);
+    padding: 8px 16px;
+    font-size: 20px;
+    display: none;
+    pointer-events: none;
+  }
+
+  .target-btn {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+    z-index: 14;
+    background: transparent;
+    border: none;
+    padding: 0;
+  }
+
+  .target-btn img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    pointer-events: none;
+  }
+
+  .target-btn.is-apple {
+    z-index: 14;
+    background: transparent;
+    border: none;
+  }
+
+  .target-btn.is-apple img {
+    border-radius: 50%;
+  }
+
+  #bushProp {
+    position: absolute;
+    display: none;
+    z-index: 8;
+    pointer-events: none;
+    mix-blend-mode: multiply;
+  }
+
+  #flashlight {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+    display: none;
+    background: radial-gradient(
+      circle 130px at var(--x, 50%) var(--y, 50%),
+      rgba(0, 0, 0, 0) 0%,
+      rgba(0, 0, 0, 0.84) 68%,
+      rgba(0, 0, 0, 0.96) 100%
+    );
+  }
+
+  .shake {
+    animation: missShake 0.25s linear;
+  }
+
+  @keyframes missShake {
+    0%   { transform: translate(0, 0); }
+    25%  { transform: translate(-8px, 5px); }
+    50%  { transform: translate(8px, -5px); }
+    75%  { transform: translate(-5px, -6px); }
+    100% { transform: translate(0, 0); }
+  }
+</style>
+</head>
+<body>
+
+<div id="game">
+  <img id="bg" src="" alt="">
+
+  <img id="bushProp" src="bush.jpg" alt="">
+
+  <button id="targetBtn" class="target-btn" type="button" aria-label="Target">
+    <img id="targetImg" src="TRYAGAIN (1).png" alt="Target">
+  </button>
+
+  <div id="flashlight"></div>
+  <div id="hud">Stage <span id="stageNum">1</span> / 4 — <span id="stageMode"></span></div>
+  <div id="timerBox">Time: <span id="timeLeft">5.0</span>s</div>
+  <div id="message"></div>
+</div>
+
+<script>
+  const WIN_URL  = "https://try-against-me.my.canva.site/warning-2";
+  const LOSE_URL = "https://try-against-me.my.canva.site/warning";
+
+  const AW_DAMN_IT_SOUND = "Dec-11-2026-1797030082_2527390.mp3";
+  const TADA_SOUND       = "tada_1.mp3";
+
+  const MAYO_SPRITE  = "TRYAGAIN (1).png";
+  const APPLE_SPRITE = "noFilter.webp";
+
+  const STAGES = [
+    {
+      bg: "images (1).jpg",
+      mode: "Find Mayo",
+      targetType: "mayo",
+      flashlight: false,
+      moves: false,
+      bush: { x: 25, y: 74, width: 150 },
+      spots: [{ x: 52, y: 62, size: 78, opacity: 1, brightness: 1.05 }]
+    },
+    {
+      bg: "lKW.jpg",
+      mode: "Find Mayo (Darkness)",
+      targetType: "mayo",
+      flashlight: true,
+      moves: false,
+      bush: null,
+      spots: [{ x: 75, y: 50, size: 76, opacity: 0.95, brightness: 1 }]
+    },
+    {
+      bg: "images.jpg",
+      mode: "Find Mayo (Moving)",
+      targetType: "mayo",
+      flashlight: false,
+      moves: true,
+      bush: null,
+      spots: [
+        { x: 25, y: 35, size: 76, opacity: 0.92, brightness: 1 },
+        { x: 75, y: 65, size: 76, opacity: 0.92, brightness: 1 },
+        { x: 50, y: 48, size: 72, opacity: 0.9,  brightness: 0.95 },
+        { x: 35, y: 75, size: 74, opacity: 0.92, brightness: 1 }
+      ]
+    },
+    {
+      bg: "SML_25_Murdered_People.PNG.webp",
+      mode: "Find the Apple! (5s)",
+      targetType: "apple",
+      timeLimitMs: 5000,
+      flashlight: true,
+      moves: false,
+      bush: null,
+      spots: [{ x: 14, y: 78, size: 40, opacity: 0.78, brightness: 0.65 }]
+    }
+  ];
+
+  let currentStage = 0;
+  let moveInterval = null;
+  let countdownInterval = null;
+  let spotIndex = 0;
+  let locked = false;
+  let currentAudio = null;
+
+  const gameEl = document.getElementById("game");
+  const bgEl = document.getElementById("bg");
+  const targetBtn = document.getElementById("targetBtn");
+  const bushEl = document.getElementById("bushProp");
+  const flashlightEl = document.getElementById("flashlight");
+  const stageNumEl = document.getElementById("stageNum");
+  const stageModeEl = document.getElementById("stageMode");
+  const timerBoxEl = document.getElementById("timerBox");
+  const timeLeftEl = document.getElementById("timeLeft");
+  const messageEl = document.getElementById("message");
+
+  function attachImageFallback(imgEl) {
+    imgEl.addEventListener("error", () => {
+      if (STAGES[currentStage].targetType === "mayo") {
+        targetBtn.style.background = "#c81e1e";
+        targetBtn.style.color = "#fff";
+        targetBtn.style.fontWeight = "bold";
+        targetBtn.style.fontSize = "14px";
+        targetBtn.innerHTML = "MAYO";
+      }
+    });
+  }
+
+  function playSfx(src, onDone) {
+    if (currentAudio) {
+      currentAudio.pause();
+      currentAudio.currentTime = 0;
+    }
+
+    const audio = new Audio(encodeURI(src));
+    currentAudio = audio;
+    audio.volume = 1.0;
+
+    let doneCalled = false;
+    const finish = () => {
+      if (doneCalled) return;
+      doneCalled = true;
+      if (typeof onDone === "function") onDone();
+    };
+
+    audio.addEventListener("ended", finish, { once: true });
+    audio.addEventListener("error", () => {
+      console.warn("Audio failed to play:", src);
+      finish();
+    }, { once: true });
+
+    audio.play().catch((err) => {
+      console.warn("Playback blocked or error:", src, err);
+      setTimeout(finish, 900);
+    });
+
+    setTimeout(finish, 3500);
+  }
+
+  function redirectTop(url) {
+    try {
+      window.top.location.href = url;
+    } catch (e) {
+      window.location.href = url;
+    }
+  }
+
+  function showMessage(text, duration = 1200) {
+    messageEl.textContent = text;
+    messageEl.style.display = "block";
+    clearTimeout(showMessage._t);
+    showMessage._t = setTimeout(() => {
+      messageEl.style.display = "none";
+    }, duration);
+  }
+
+  function placeTarget(spot) {
+    targetBtn.style.left = spot.x + "%";
+    targetBtn.style.top = spot.y + "%";
+    targetBtn.style.width = spot.size + "px";
+    targetBtn.style.height = spot.size + "px";
+    targetBtn.style.opacity = spot.opacity ?? 1;
+    targetBtn.style.filter = `brightness(${spot.brightness ?? 1})`;
+  }
+
+  function startCountdown(durationMs) {
+    timerBoxEl.style.display = "block";
+    const startTime = performance.now();
+
+    countdownInterval = setInterval(() => {
+      if (locked) {
+        clearInterval(countdownInterval);
+        return;
+      }
+      const elapsed = performance.now() - startTime;
+      const remaining = Math.max(0, (durationMs - elapsed) / 1000);
+      timeLeftEl.textContent = remaining.toFixed(1);
+
+      if (remaining <= 0) {
+        clearInterval(countdownInterval);
+        triggerLose();
+      }
+    }, 50);
+  }
+
+  function loadStage(index) {
+    clearInterval(moveInterval);
+    clearInterval(countdownInterval);
+    currentStage = index;
+    spotIndex = 0;
+    locked = false;
+
+    const stage = STAGES[index];
+    bgEl.src = encodeURI(stage.bg);
+    stageNumEl.textContent = index + 1;
+    stageModeEl.textContent = stage.mode;
+
+    targetBtn.style.background = "transparent";
+    targetBtn.style.color = "";
+    const spriteSrc = stage.targetType === "apple" ? APPLE_SPRITE : MAYO_SPRITE;
+    targetBtn.innerHTML = `<img id="targetImg" src="${encodeURI(spriteSrc)}" alt="Target">`;
+    attachImageFallback(document.getElementById("targetImg"));
+
+    if (stage.targetType === "apple") {
+      targetBtn.classList.add("is-apple");
+    } else {
+      targetBtn.classList.remove("is-apple");
+    }
+
+    if (stage.bush) {
+      bushEl.style.display = "block";
+      bushEl.style.left = stage.bush.x + "%";
+      bushEl.style.top = stage.bush.y + "%";
+      bushEl.style.width = stage.bush.width + "px";
+      bushEl.style.transform = "translate(-50%, -50%)";
+    } else {
+      bushEl.style.display = "none";
+    }
+
+    flashlightEl.style.display = stage.flashlight ? "block" : "none";
+    placeTarget(stage.spots[0]);
+
+    if (stage.moves && stage.spots.length > 1) {
+      moveInterval = setInterval(() => {
+        if (locked) return;
+        spotIndex = (spotIndex + 1) % stage.spots.length;
+        placeTarget(stage.spots[spotIndex]);
+      }, 1300);
+    }
+
+    if (stage.timeLimitMs) {
+      startCountdown(stage.timeLimitMs);
+    } else {
+      timerBoxEl.style.display = "none";
+    }
+  }
+
+  function triggerWin() {
+    if (locked) return;
+    locked = true;
+    clearInterval(countdownInterval);
+    clearInterval(moveInterval);
+    showMessage("You found the apple in time!", 1500);
+    playSfx(TADA_SOUND, () => redirectTop(WIN_URL));
+  }
+
+  function triggerLose() {
+    if (locked) return;
+    locked = true;
+    clearInterval(countdownInterval);
+    clearInterval(moveInterval);
+    showMessage("Time's up! You lose!", 1500);
+    playSfx(AW_DAMN_IT_SOUND, () => redirectTop(LOSE_URL));
+  }
+
+  function updateFlashlight(clientX, clientY) {
+    flashlightEl.style.setProperty("--x", clientX + "px");
+    flashlightEl.style.setProperty("--y", clientY + "px");
+  }
+
+  gameEl.addEventListener("mousemove", (e) => updateFlashlight(e.clientX, e.clientY));
+  gameEl.addEventListener("touchmove", (e) => {
+    if (e.touches[0]) {
+      updateFlashlight(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  }, { passive: true });
+
+  gameEl.addEventListener("click", (e) => {
+    if (locked || e.target === targetBtn || targetBtn.contains(e.target)) return;
+    gameEl.classList.remove("shake");
+    void gameEl.offsetWidth;
+    gameEl.classList.add("shake");
+    showMessage("Not there...");
+  });
+
+  targetBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (locked) return;
+
+    const stage = STAGES[currentStage];
+
+    if (stage.targetType === "mayo") {
+      locked = true;
+      clearInterval(moveInterval);
+      playSfx(AW_DAMN_IT_SOUND);
+      showMessage('Mayo: "Aw, damn it."', 1300);
+      setTimeout(() => loadStage(currentStage + 1), 1400);
+    } else {
+      triggerWin();
+    }
+  });
+
+  gameEl.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const x = Math.round((e.clientX / window.innerWidth) * 100);
+    const y = Math.round((e.clientY / window.innerHeight) * 100);
+    alert(`Spot coordinates:\n{ x: ${x}, y: ${y}, size: 40, opacity: 0.78, brightness: 0.65 }`);
+  });
+
+  loadStage(0);
+</script>
+</body>
+</html>
+```[cite: 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+If you test Stage 4 and want the apple in a specific corner or shadow, right-click where you want it and share the coordinates!
